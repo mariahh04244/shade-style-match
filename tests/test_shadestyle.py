@@ -78,6 +78,18 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(extract_tags("I have very dark skin")["skin_depth"], {"deep_dark"})
         self.assertEqual(extract_tags("pale skin here")["skin_depth"], {"fair_light"})
 
+    def test_skin_compounds_comparatives_and_brands(self):
+        sd = lambda x: extract_tags(x).get("skin_depth")
+        self.assertEqual(sd("tinted moisturizer for medium deep skin"), {"medium_deep"})
+        self.assertEqual(sd("Medium-Deep Skin Beware"), {"medium_deep"})
+        self.assertEqual(sd("I am medium to dark skin"), {"medium_deep"})
+        self.assertEqual(sd("no white cast on my darker skin tone"), {"medium_deep"})
+        self.assertEqual(sd("foundation for deep skin"), {"deep_dark"})
+        self.assertEqual(sd("makeup for dark skin tones"), {"deep_dark"})
+        self.assertIsNone(sd("works under my Bobbi Brown Skin foundation"))
+        self.assertIsNone(sd("the darker skin spots are lightening"))
+        self.assertEqual(sd("works on medium brown skin"), {"medium_deep"})
+
     def test_profile_overrides_text(self):
         t = extract_tags("works on fair skin", {"skin_tone": "deep"})
         self.assertEqual(t["skin_depth"], {"deep_dark"})

@@ -126,14 +126,20 @@ _PLAIN: Dict[str, Dict[str, str]] = {
 }
 
 # ----------------------------------------------------------- skin depth patterns
+# "dark skin spots", "deep skin patches": the skin phrase is not about skin tone
+_NOT_SPOTS = r"(?!\s+(?:spots?|patch\w*|marks?|areas?|circles?|discolou?ration))"
 _SKIN: Dict[str, str] = {
     "fair_light": r"\bfair[- ](?:skin|complexion|toned?)\b|\bvery fair\b|\bporcelain\b|\bpale[- ](?:skin|complexion|toned?)\b|\blight[- ](?:skin|complexion|toned?)\b|\bfair skinned\b",
     "medium": r"\bmedium[- ](?:skin|complexion|toned?|beige)\b|\blight[- ]medium\b",
     "tan_olive": r"\btan[- ](?:skin|complexion|toned?)\b|\bmedium[- ]tan\b|\bolive[- ](?:skin|complexion)\b|\btanned skin\b",
-    "medium_deep": r"\bmedium[- ](?:deep|dark|brown)\b|\bbrown[- ]skin(?:ned)?\b|\bgolden brown\b|\bcaramel (?:skin|complexion)\b|\btan[- ]deep\b",
+    "medium_deep": (
+        r"\bmedium[- ](?:deep|dark|brown)\b|\b(?<!bobbi )brown[- ]skin(?:ned)?\b|\bgolden brown\b|\bcaramel (?:skin|complexion)\b|\btan[- ]deep\b"
+        r"|\b(?:darker|deeper)[- ](?:skin|complexion|tones?|toned)\b" + _NOT_SPOTS
+    ),
     "deep_dark": (
-        r"\bdeep(?:er|est)?[- ](?:skin|complexion|tones?|toned)\b|\bdark(?:er)?[- ](?:skin|complexion|tones?|toned)\b"
-        r"|\bebony\b|\bvery dark (?:skin|complexion|toned?)\b|\bmelanin\b|\bmelanated\b|\brich (?:skin|complexion|tones?)\b|\bdark brown skin\b|\bdeep brown skin\b"
+        r"\b(?:deep|deepest|dark)[- ](?:skin|complexion|tones?|toned)\b" + _NOT_SPOTS
+        + r"|\bebony\b|\bvery dark (?:skin|complexion|toned?)\b|\bmelanin\b|\bmelanated\b|\brich (?:skin|complexion|tones?)\b"
+        + r"|\bdark brown skin\b|\bdeep brown skin\b"
     ),
 }
 
@@ -162,6 +168,9 @@ _COMPILED_PLAIN = {
     cat: {label: re.compile(pat, _F) for label, pat in labels.items()} for cat, labels in _PLAIN.items()
 }
 _COMPILED_SKIN = {label: re.compile(pat, _F) for label, pat in _SKIN.items()}
+# "medium-deep", "medium to dark", "tan/deep": a range, tagged medium_deep and removed so
+# the words "deep"/"dark" inside it are not read again as the deepest bucket.
+_MD_RANGE_RE = re.compile(r"\b(?:medium|tan|olive)\s*(?:-|/|to)?\s*(?:deep|dark)(?:er)?\b", _F)
 _CURL_RE = re.compile(r"\b([1-4])([abc])\b", _F)
 _RANGE_RE = re.compile(r"\b([1-4])([abc])\s?(?:-|–|—|/|to|through)\s?(?:\1)?([abc])\b", _F)
 _TYPE_RE = re.compile(r"\btype\s*([1-4])\b(?!\s*[abc]\b)", _F)
@@ -218,8 +227,11 @@ def extract_tags(text: str, profile: Optional[Mapping[str, object]] = None) -> T
     for m in _TYPE_RE.finditer(text):
         add("hair_type", f"type{m.group(1)}")
 
+    if _MD_RANGE_RE.search(text):
+        add("skin_depth", "medium_deep")
+    skin_text = _MD_RANGE_RE.sub(" ", text)
     for label, rx in _COMPILED_SKIN.items():
-        if rx.search(text):
+        if rx.search(skin_text):
             add("skin_depth", label)
 
     for pos, neg, rx in _NEGATABLE.values():
