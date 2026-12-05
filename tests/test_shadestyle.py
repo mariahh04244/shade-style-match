@@ -71,6 +71,19 @@ class ExtractTests(unittest.TestCase):
         self.assertIn("longevity", t["hair_need"])
         self.assertTrue({"braids", "knotless"} <= t["style"])
 
+    def test_skin_false_positive_fixes(self):
+        for text in ["love this pale pink lipstick", "I get very dark circles", "wish there were deeper shades and darker shades"]:
+            self.assertNotIn("skin_depth", extract_tags(text), text)
+        self.assertIn("shade_range", extract_tags("wish there were deeper shades")["shade_fit"])
+        self.assertEqual(extract_tags("I have very dark skin")["skin_depth"], {"deep_dark"})
+        self.assertEqual(extract_tags("pale skin here")["skin_depth"], {"fair_light"})
+
+    def test_profile_overrides_text(self):
+        t = extract_tags("works on fair skin", {"skin_tone": "deep"})
+        self.assertEqual(t["skin_depth"], {"deep_dark"})
+        self.assertEqual(extract_tags("x", {"skin_tone": "fairLight"})["skin_depth"], {"fair_light"})
+        self.assertEqual(extract_tags("on deep skin", {"skin_tone": "notSureST"})["skin_depth"], {"deep_dark"})  # unknown value: keep text
+
     def test_profile_skin_tone(self):
         self.assertEqual(extract_tags("great product", {"skin_tone": "ebony"})["skin_depth"], {"deep_dark"})
         self.assertEqual(extract_tags("great product", {"skin_tone": "lightMedium"})["skin_depth"], {"medium"})

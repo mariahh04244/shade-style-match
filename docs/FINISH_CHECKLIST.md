@@ -5,7 +5,7 @@ Plan for the 10th unless your course site says the 11th. Confirm solo-team appro
 
 ## What is already done
 Search engine (BM25, TF-IDF, LSA, optional dense, hybrid, tag-aware rerank), web UI, CLI, evaluation + labelling tools,
-README, 41 passing tests. What remains needs **you**: real data, your own relevance labels, your results, the video, and the submission.
+README, passing tests. What remains needs **you**: real data, your own relevance labels, your results, the video, and the submission.
 
 ## Day by day
 

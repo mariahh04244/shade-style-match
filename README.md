@@ -24,7 +24,7 @@ pip install -r requirements.txt
 python -m shadestyle search "protective style for 4c hair that lasts weeks" --tags
 python -m shadestyle tags "foundation for deep skin that does not oxidize"
 python -m shadestyle serve            # web UI at http://127.0.0.1:5000
-python -m unittest discover -s tests -t .      # 41 tests
+python -m unittest discover -s tests -t .      # unit and integration tests
 ```
 
 `data/sample_corpus.jsonl` is a small hand-written corpus (50 short reviews) included so the software
@@ -140,7 +140,7 @@ the candidate pool and never adds documents the base method did not retrieve.
 ## Layout
 
 ```
-shadestyle/   package (see table above)      tests/    41 unit and integration tests
+shadestyle/   package (see table above)      tests/    unit and integration tests
 data/         sample corpus, queries, qrels  docs/     finish checklist and video script
 results/      evaluation outputs             requirements.txt
 ```

@@ -127,13 +127,13 @@ _PLAIN: Dict[str, Dict[str, str]] = {
 
 # ----------------------------------------------------------- skin depth patterns
 _SKIN: Dict[str, str] = {
-    "fair_light": r"\bfair[- ](?:skin|complexion|toned?)\b|\bvery fair\b|\bporcelain\b|\bpale\b|\blight[- ](?:skin|complexion|toned?)\b|\bfair skinned\b",
+    "fair_light": r"\bfair[- ](?:skin|complexion|toned?)\b|\bvery fair\b|\bporcelain\b|\bpale[- ](?:skin|complexion|toned?)\b|\blight[- ](?:skin|complexion|toned?)\b|\bfair skinned\b",
     "medium": r"\bmedium[- ](?:skin|complexion|toned?|beige)\b|\blight[- ]medium\b",
     "tan_olive": r"\btan[- ](?:skin|complexion|toned?)\b|\bmedium[- ]tan\b|\bolive[- ](?:skin|complexion)\b|\btanned skin\b",
     "medium_deep": r"\bmedium[- ](?:deep|dark|brown)\b|\bbrown[- ]skin(?:ned)?\b|\bgolden brown\b|\bcaramel (?:skin|complexion)\b|\btan[- ]deep\b",
     "deep_dark": (
-        r"\bdeep(?:er|est)?[- ](?:skin|complexion|tones?|toned|shades?)\b|\bdark(?:er)?[- ](?:skin|complexion|tones?|toned|shades?)\b"
-        r"|\bebony\b|\bvery dark\b|\bmelanin\b|\bmelanated\b|\brich (?:skin|complexion|tones?)\b|\bdark brown skin\b|\bdeep brown skin\b"
+        r"\bdeep(?:er|est)?[- ](?:skin|complexion|tones?|toned)\b|\bdark(?:er)?[- ](?:skin|complexion|tones?|toned)\b"
+        r"|\bebony\b|\bvery dark (?:skin|complexion|toned?)\b|\bmelanin\b|\bmelanated\b|\brich (?:skin|complexion|tones?)\b|\bdark brown skin\b|\bdeep brown skin\b"
     ),
 }
 
@@ -170,8 +170,8 @@ _CLEAR_RE = re.compile(r"\brubs? in clear\b|\bblends? (?:in )?clear\b", _F)
 # Reviewer-profile values (e.g. the Sephora skin_tone field) -> skin depth bucket.
 PROFILE_SKIN_MAP = {
     "porcelain": "fair_light",
+    "fairlight": "fair_light",
     "fair": "fair_light",
-        "fairlight": "fair_light",
     "light": "fair_light",
     "lightmedium": "medium",
     "medium": "medium",
@@ -192,8 +192,9 @@ def _negated(text: str, start: int) -> bool:
 def extract_tags(text: str, profile: Optional[Mapping[str, object]] = None) -> Tags:
     """Return {category: frozenset(labels)} found in ``text``.
 
-    ``profile`` may carry reviewer metadata (``skin_tone``); it is added as a
-    skin_depth label because it is more reliable than anything inferred from prose.
+    ``profile`` may carry reviewer metadata (``skin_tone``); when it maps to a bucket it
+    REPLACES any skin_depth inferred from the text, because it describes the reviewer
+    while prose often describes products ("deeper shades") or other people.
     """
     found: Dict[str, set] = {}
 
@@ -230,8 +231,8 @@ def extract_tags(text: str, profile: Optional[Mapping[str, object]] = None) -> T
     if profile:
         raw = str(profile.get("skin_tone") or "")
         bucket = PROFILE_SKIN_MAP.get(re.sub(r"[^a-z]", "", raw.lower()))
-        if bucket:
-            add("skin_depth", bucket)
+        if bucket:  # the reviewer's own field beats guessing from prose (which often describes products or other people)
+            found["skin_depth"] = {bucket}
 
     return {cat: frozenset(v) for cat, v in found.items()}
 
