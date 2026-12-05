@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+raw/
+data/corpus.jsonl
+*.npy
+labels_to_fill.csv
+tag_audit.csv
+.DS_Store
