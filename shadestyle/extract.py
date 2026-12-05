@@ -171,6 +171,7 @@ _CLEAR_RE = re.compile(r"\brubs? in clear\b|\bblends? (?:in )?clear\b", _F)
 PROFILE_SKIN_MAP = {
     "porcelain": "fair_light",
     "fair": "fair_light",
+        "fairlight": "fair_light",
     "light": "fair_light",
     "lightmedium": "medium",
     "medium": "medium",
