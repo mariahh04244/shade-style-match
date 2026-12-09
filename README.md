@@ -32,19 +32,36 @@ runs without downloads. It is for smoke tests and demos only, not for reported r
 for evaluation (next section).
 
 ## Using real data (Sephora reviews)
+## Using real data (reproducing the reported results)
 
-1. Download the Kaggle dataset **"Sephora Products and Skincare Reviews"** (free Kaggle account; check the dataset page for its licence/terms). Put the `reviews_*.csv` files and `product_info.csv` in `raw/`.
-2. Build a corpus (samples up to 50,000 reviews, mostly those mentioning textured hair or deeper skin, plus random distractors so ranking is realistic):
+Requires Python 3.10+. The reported results use two public datasets; neither is
+redistributed here (check each dataset's terms before reuse).
+
+1. **Sephora reviews.** Download the Kaggle dataset "Sephora Products and Skincare
+   Reviews" and put `reviews_*.csv` and `product_info.csv` in `raw/`.
+2. **Amazon beauty reviews (hair).** Amazon Reviews 2023, All_Beauty
+   (McAuley Lab, UCSD). Either stream it directly or download the `.jsonl.gz`
+   into `raw/` and pass that path.
 
 ```bash
 python -m shadestyle prepare-sephora --reviews "raw/reviews_*.csv" --products raw/product_info.csv \
        --out data/corpus.jsonl --max-docs 50000
-python -m shadestyle serve --data data/corpus.jsonl
+python -m shadestyle prepare-amazon-hair \
+       --reviews "https://mcauleylab.ucsd.edu/public_datasets/data/amazon_2023/raw/review_categories/All_Beauty.jsonl.gz" \
+       --out data/amazon_hair.jsonl --max-docs 15000
+python -m shadestyle merge --inputs data/corpus.jsonl data/amazon_hair.jsonl --out data/corpus_all.jsonl
+
+python -m shadestyle serve --data data/corpus_all.jsonl --port 5057
+python -m shadestyle eval --data data/corpus_all.jsonl --queries data/queries.json \
+       --qrels data/qrels.json --out results/real_run
 ```
 
-Reviewer-reported `skin_tone` (when the file has that column) is used as a high-confidence skin-depth tag;
-missing columns are tolerated. Any other corpus works too: provide a JSON Lines file with
-`{"id", "text", "title"?, "source"?, "meta"?}` per line (hairstyle tutorials, forum posts, blog text you are allowed to use).
+The queries (`data/queries.json`) and relevance labels (`data/qrels.json`) used in the
+report are included. Final tables are in `results/final/` (`python scripts/analyze.py`).
+
+Reviewer-reported `skin_tone` (Sephora) is used as a high-confidence skin-depth tag.
+Any other corpus works too: provide a JSON Lines file with
+`{"id", "text", "title"?, "source"?, "meta"?}` per line.
 
 ### Optional: neural embeddings
 
