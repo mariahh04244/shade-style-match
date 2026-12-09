@@ -14,7 +14,7 @@ from shadestyle.evaluate import (
 )
 from shadestyle.extract import extract_tags, tag_match
 from shadestyle.indexes import BM25, TermMatrix
-from shadestyle.loaders import load_jsonl, prepare_sephora
+from shadestyle.loaders import load_jsonl, merge_corpora, prepare_amazon_hair, prepare_sephora
 from shadestyle.preprocess import make_analyzer, stem, tokenize
 from shadestyle.search import Doc, SearchEngine, reciprocal_rank_fusion, top_indices
 
@@ -295,6 +295,14 @@ class LoaderTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 load_jsonl(p)
 
+    def test_hair_product_name_pattern(self):
+        import re
+        from shadestyle.loaders import _HAIR_NAME_PATTERN as P
+        for name in ["Hair Perfume", "Curl Cream", "Leave-In Conditioner", "4A Hair Hydration Dream", "Scalp Serum", "Braid Spray", "Edge Control Gel"]:
+            self.assertTrue(re.search(P, name, re.I), name)
+        for name in ["Foundation", "Daily Hydrating Cream", "Rapid Dark Spot Serum", "Sunscreen SPF 50"]:
+            self.assertFalse(re.search(P, name, re.I), name)
+
     def test_prepare_sephora_on_synthetic_fixture(self):
         """Fixture mimics the Kaggle layout (reviews_*.csv + product_info.csv); it is test data, not real reviews."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -309,20 +317,106 @@ class LoaderTests(unittest.TestCase):
             with open(os.path.join(tmp, "reviews_0_250.csv"), "w", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=list(rows[0]))
                 w.writeheader(); w.writerows(rows)
+            cats = {"P0": "Skincare", "P1": "Makeup", "P2": "Hair"}
             with open(os.path.join(tmp, "product_info.csv"), "w", newline="", encoding="utf-8") as f:
                 w = csv.DictWriter(f, fieldnames=["product_id", "product_name", "brand_name", "primary_category"])
                 w.writeheader()
                 for i in range(3):
-                    w.writerow({"product_id": f"P{i}", "product_name": f"Prod {i}", "brand_name": "B", "primary_category": "Hair"})
+                    w.writerow({"product_id": f"P{i}", "product_name": f"Prod {i}", "brand_name": "B", "primary_category": cats[f"P{i}"]})
             out = os.path.join(tmp, "corpus.jsonl")
-            info = prepare_sephora(os.path.join(tmp, "reviews_*.csv"), os.path.join(tmp, "product_info.csv"), out, max_docs=20, min_chars=30)
+            info = prepare_sephora(os.path.join(tmp, "reviews_*.csv"), os.path.join(tmp, "product_info.csv"), out, max_docs=20, min_chars=30, hair_share=0.5)
             self.assertEqual(info["written"], 20)
+            self.assertEqual(info["hair_written"], 10)  # quota honoured
             docs = load_jsonl(out)
             self.assertEqual(len(docs), 20)
+            self.assertEqual(sum(d.meta.get("primary_category") == "Hair" for d in docs), 10)
             self.assertTrue(any("4C" in d.text for d in docs))  # in-scope review is prioritised
             self.assertFalse(any(d.text == "short" for d in docs))  # too short is dropped
             self.assertTrue(any(d.meta.get("product_name") == "Prod 0" for d in docs))  # join worked
             SearchEngine(docs, dense="off")  # and the result is searchable
+            info0 = prepare_sephora(os.path.join(tmp, "reviews_*.csv"), os.path.join(tmp, "product_info.csv"), out, max_docs=20, min_chars=30, hair_share=0.0)
+            self.assertEqual(info0["hair_written"], 0)
+
+
+class AmazonLoaderTests(unittest.TestCase):
+    def _fixture(self, tmp, gz=True):
+        import gzip
+        rows = []
+        for i in range(30):
+            rows.append({"rating": 5.0, "title": f"t{i}", "text": f"Great shampoo for my hair number {i}, leaves it soft and shiny every time.", "parent_asin": "B0", "verified_purchase": True})
+        for i in range(10):
+            rows.append({"rating": 4.0, "title": "4c", "text": f"My 4C coily hair stays moisturized for days with this leave-in, review {i}.", "parent_asin": "B1", "verified_purchase": True})
+        rows.append({"rating": 5.0, "title": "face", "text": "Lovely face cream that hydrates my skin all day long without any scent.", "parent_asin": "B2"})
+        rows.append({"rating": 5.0, "title": "short", "text": "hair", "parent_asin": "B3"})
+        path = os.path.join(tmp, "All_Beauty.jsonl" + (".gz" if gz else ""))
+        data = "\n".join(json.dumps(r) for r in rows) + "\nnot json\n"
+        if gz:
+            with gzip.open(path, "wt", encoding="utf-8") as f:
+                f.write(data)
+        else:
+            Path(path).write_text(data, encoding="utf-8")
+        return path
+
+    def test_prepare_amazon_hair_prioritises_textured(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for gz in (True, False):
+                src = self._fixture(tmp, gz)
+                out = os.path.join(tmp, f"hair{gz}.jsonl")
+                info = prepare_amazon_hair(src, out, max_docs=20, min_chars=40, textured_share=0.5)
+                self.assertEqual(info["hair_mentions"], 40)   # face cream and the too-short row are excluded
+                self.assertEqual(info["textured_found"], 10)
+                self.assertEqual(info["written"], 20)
+                docs = load_jsonl(out)
+                self.assertEqual(sum("4C" in d.text for d in docs), 10)  # all textured reviews kept
+                self.assertTrue(all(d.source == "amazon-review" for d in docs))
+                self.assertFalse(any("face cream" in d.text for d in docs))
+
+    def test_reservoir_is_uniform_when_overflowing(self):
+        """With 200 textured reviews and room for 20, each should be kept about 10% of the time."""
+        import collections
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "r.jsonl")
+            rows = [{"title": "t", "text": f"My 4C coily hair stays moisturized, review {i}, really works well.", "rating": 5} for i in range(200)]
+            Path(path).write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+            kept = collections.Counter()
+            trials = 150
+            for seed in range(trials):
+                out = os.path.join(tmp, "o.jsonl")
+                prepare_amazon_hair(path, out, max_docs=20, min_chars=30, textured_share=1.0, seed=seed)
+                kept.update(d.id for d in load_jsonl(out))
+            first, last = sum(kept[f"amazon-{i}"] for i in range(20)), sum(kept[f"amazon-{i}"] for i in range(180, 200))
+            expected = trials * 20 * 0.1  # 300
+            self.assertLess(abs(first - expected), 90)   # early and late rows are kept at similar rates
+            self.assertLess(abs(last - expected), 90)
+
+    def test_scan_limit_stops_early(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self._fixture(tmp, False)
+            info = prepare_amazon_hair(src, os.path.join(tmp, "o.jsonl"), max_docs=50, min_chars=40, scan_limit=5)
+            self.assertEqual(info["scanned_lines"], 5)
+
+    def test_merge_and_duplicate_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a, b, c = (os.path.join(tmp, n) for n in ("a.jsonl", "b.jsonl", "c.jsonl"))
+            Path(a).write_text('{"id": "a1", "text": "x"}\n', encoding="utf-8")
+            Path(b).write_text('{"id": "b1", "text": "y"}\n{"id": "b2", "text": "z"}\n', encoding="utf-8")
+            Path(c).write_text('{"id": "a1", "text": "dup"}\n', encoding="utf-8")
+            out = os.path.join(tmp, "m.jsonl")
+            self.assertEqual(merge_corpora([a, b], out)["written"], 3)
+            self.assertEqual(len(load_jsonl(out)), 3)
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                merge_corpora([a, c], out)
+
+    def test_cli_prepare_amazon_and_merge(self):
+        import contextlib, io
+        from shadestyle.cli import main
+        with tempfile.TemporaryDirectory() as tmp:
+            src = self._fixture(tmp, True)
+            hair = os.path.join(tmp, "hair.jsonl"); merged = os.path.join(tmp, "m.jsonl")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["prepare-amazon-hair", "--reviews", src, "--out", hair, "--max-docs", "15"]), 0)
+                self.assertEqual(main(["merge", "--inputs", str(SAMPLE), hair, "--out", merged]), 0)
+            self.assertEqual(len(load_jsonl(merged)), 50 + len(load_jsonl(hair)))
 
 
 class WebAppTests(unittest.TestCase):

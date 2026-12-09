@@ -12,7 +12,7 @@ from .evaluate import (
     pool_candidates, results_table, write_label_csv, evaluate_run, config_name,
 )
 from .extract import extract_tags
-from .loaders import load_jsonl, prepare_sephora
+from .loaders import load_jsonl, merge_corpora, prepare_amazon_hair, prepare_sephora
 from .search import SearchEngine
 
 DEFAULT_DATA = "data/sample_corpus.jsonl"
@@ -137,8 +137,18 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def cmd_prepare_amazon(args) -> int:
+    print(json.dumps(prepare_amazon_hair(args.reviews, args.out, args.max_docs, scan_limit=args.scan_limit), indent=2))
+    return 0
+
+
+def cmd_merge(args) -> int:
+    print(json.dumps(merge_corpora(args.inputs, args.out), indent=2))
+    return 0
+
+
 def cmd_prepare(args) -> int:
-    info = prepare_sephora(args.reviews, args.products, args.out, args.max_docs, args.min_chars, args.scan_limit)
+    info = prepare_sephora(args.reviews, args.products, args.out, args.max_docs, args.min_chars, args.scan_limit, hair_share=args.hair_share)
     print(json.dumps(info, indent=2))
     return 0
 
@@ -201,7 +211,20 @@ def main(argv=None) -> int:
     pr.add_argument("--max-docs", type=int, default=50000)
     pr.add_argument("--min-chars", type=int, default=60)
     pr.add_argument("--scan-limit", type=int, default=400000)
+    pr.add_argument("--hair-share", type=float, default=0.25, help="fraction of the corpus reserved for hair-product reviews")
     pr.set_defaults(fn=cmd_prepare)
+
+    pa = sub.add_parser("prepare-amazon-hair", help="build a hair-review corpus from an Amazon Reviews 2023 file (path or URL, .jsonl or .jsonl.gz)")
+    pa.add_argument("--reviews", required=True)
+    pa.add_argument("--out", default="data/amazon_hair.jsonl")
+    pa.add_argument("--max-docs", type=int, default=15000)
+    pa.add_argument("--scan-limit", type=int, default=3000000, help="stop after this many lines")
+    pa.set_defaults(fn=cmd_prepare_amazon)
+
+    mg = sub.add_parser("merge", help="combine corpus .jsonl files into one")
+    mg.add_argument("--inputs", nargs="+", required=True)
+    mg.add_argument("--out", default="data/corpus.jsonl")
+    mg.set_defaults(fn=cmd_merge)
 
     args = p.parse_args(argv)
     try:

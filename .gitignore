@@ -7,3 +7,7 @@ data/corpus.jsonl
 labels_to_fill.csv
 tag_audit.csv
 .DS_Store
+
+data/amazon_hair.jsonl
+data/corpus_all.jsonl
+analysis.txt

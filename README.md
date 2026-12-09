@@ -84,10 +84,71 @@ The tag-rerank weight can be varied with `--tag-weight`.
 `results/sample_run/` is the output of that demo run. Because the sample corpus and its labels were written
 together, those numbers are only a pipeline check and say nothing about real performance.
 
+
 ## Results
 
-> Replace this section with your real results after running the workflow on `data/corpus.jsonl`:
-> the `results/eval_table.md` table, the audit numbers, 2-3 failure cases, and a short discussion.
+Corpus: 50,000 Sephora skincare reviews plus 15,000 Amazon beauty reviews sampled
+for textured-hair language (65,000 documents). Queries: 27 (28 written; 1 dropped
+because fewer than 3 documents were judged relevant). Graded relevance 0/1/2,
+pooled from all methods. Metric: NDCG@10 with 95% bootstrap CIs over queries.
+
+| Method | NDCG@10 (95% CI) | P@10 | MRR |
+|---|---|---|---|
+| BM25 | 0.703 (0.631-0.764) | 0.793 | 0.931 |
+| TF-IDF | 0.571 (0.495-0.641) | 0.685 | 0.912 |
+| LSA (100d) | 0.296 (0.195-0.413) | 0.356 | 0.577 |
+| Hybrid (BM25 + LSA, RRF) | 0.522 (0.451-0.591) | 0.585 | 0.806 |
+| BM25 + tag rerank | 0.743 (0.680-0.806) | 0.774 | 0.920 |
+| Hybrid + tag rerank | 0.693 (0.614-0.763) | 0.733 | 0.926 |
+
+Full per-query scores, group breakdowns and paired comparisons are in `results/final/`.
+
+### Findings
+- BM25 is the strongest single retriever (paired gains over TF-IDF +0.132 and over
+  LSA +0.407, CIs exclude zero).
+- Tag-aware reranking improves BM25 by +0.041 NDCG (paired 95% CI -0.012 to +0.092;
+  better on 18 of 27 queries), which is not statistically conclusive. It improves
+  the hybrid by +0.171 (CI +0.105 to +0.232).
+- Tags help most when the query's attribute separates good from bad results
+  (eye cream for deep skin, +0.31; hyperpigmentation serum for deep skin, +0.19).
+  They hurt when product type decides relevance: for "co-wash for dry 4c hair"
+  (-0.30), the boost for 4c matches pushed 4c reviews of henna, butters and
+  other non-co-wash products above genuine co-wash reviews.
+- Fusing BM25 with LSA lowers quality (0.522 vs 0.703); LSA is weak on this corpus.
+- Sensitivity: lowering the tag weight from 0.5 to 0.2 leaves BM25+tags nearly
+  unchanged (NDCG@10 0.739 vs 0.735, 28 queries). Hybrid+tags falls from 0.704 to
+  0.628, but 7% of its top-10 documents were unjudged at the lower weight
+  (judged@10 = 0.93), so that figure is understated. The main table keeps the
+  default weight of 0.5, which was fixed before any labels existed.
+
+### Tag extraction audit
+Reviewer-entered skin tone vs text-derived skin depth, before and after fixing
+false positives: agreement within one bucket 66.1% -> 74.9%; exact agreement
+48.4% -> 43.9% (a deliberate trade-off toward fewer false "deep" tags).
+
+## Limitations
+- Relevance labels were assigned by an AI assistant (Claude) using the rubric
+  below, not by the author, and were not validated by a second human annotator.
+  This differs from the original plan of hand labeling.
+- The tag reranker uses the same attributes (hair type, skin depth) emphasized in
+  the labeling rubric, so its gain may be overstated.
+- Candidates were pooled from these methods only, so judged@10 is 1.00 for them;
+  methods outside the pool are penalized for unjudged documents.
+- Sephora data is skincare-focused, so hair queries rely on Amazon reviews. Skin
+  tone is self-reported on Sephora only; skin tones and hair types are imbalanced.
+- Attribute extraction is regex-based and can miss or misread attributes.
+- Queries were adjusted to match corpus coverage, not method performance.
+- Dense sentence-transformer embeddings were not evaluated; "semantic" here means LSA.
+
+### Labeling rubric
+2 = right product type, reviewer's hair/skin fits the query, and the review is useful;
+1 = partly relevant (right product but adjacent or unclear fit); 0 = wrong product
+type, wrong hair/skin, or not useful. Judged from review text only.
+
+## Data and credits
+Sephora Products and Skincare Reviews (Kaggle) and Amazon Reviews 2023, All_Beauty
+(McAuley Lab, UCSD). Raw data and built corpus files are not included in this
+repository; see "Build the corpus" above to recreate them.
 
 ## How it works
 
