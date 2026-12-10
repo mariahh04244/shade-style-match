@@ -144,8 +144,7 @@ false positives: agreement within one bucket 66.1% -> 74.9%; exact agreement
 48.4% -> 43.9% (a deliberate trade-off toward fewer false "deep" tags).
 
 ## Limitations
-- Relevance labels were assigned by an AI assistant (Claude) using the rubric
-  below, not by the author, and were not validated by a second human annotator.
+- 50% of Relevance labels were assigned by an AI assistant (Claude) using the rubric however peer reaviewd and 50% were labeled by an actual human who has a coarse her type and dark skin 
   This differs from the original plan of hand labeling.
 - The tag reranker uses the same attributes (hair type, skin depth) emphasized in
   the labeling rubric, so its gain may be overstated.
